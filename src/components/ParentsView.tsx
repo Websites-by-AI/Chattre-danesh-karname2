@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MessageSquare, Bell, Sliders, TrendingUp, AlertTriangle, ShieldAlert, Check } from "lucide-react";
+import { MessageSquare, Bell, Sliders, TrendingUp, AlertTriangle, ShieldAlert, Check, Smartphone, Send, History } from "lucide-react";
 import { Student, ParentingAlert } from "../types";
 
 interface ParentsViewProps {
@@ -12,6 +12,38 @@ export default function ParentsView({ student }: ParentsViewProps) {
     { id: "2", type: "warning", message: `کاهش ریتم مطالعه در شیفت عصر روز گذشته (افت تمرکز در تست‌زنی متون فقه) گزارش شد. برنامه کایزن ترمیمی به طور خودکار صادر گردید.`, date: "۱۵ اردیبهشت" },
     { id: "3", type: "info", message: `ساعت مطالعه خالص ثبت شده دیروز: ۷ ساعت کامل شامل تسلط بر مواد قوانین خاص آیین دادرسی مدنی.`, date: "۱۴ اردیبهشت" }
   ]);
+
+  // --- PARENTAL SMS GATEWAY STATE ---
+  const [smsTemplate, setSmsTemplate] = useState<"A" | "B" | "C">("A");
+  const [customPhone, setCustomPhone] = useState("09123456789");
+  const [sentSmsLedger, setSentSmsLedger] = useState<{ id: string; content: string; date: string; status: "delivered" | "pending" }[]>([
+    { id: "sms-1", content: `حامی گرامی، داوطلب وکالت ${student.name} در آخرین آزمون کارگاهی به تراز کل پیشرفته ۵۵۷۵ دست یافته است. رتبه تقریبی: ۹۲ کشوری.`, date: "۲۹ اردیبهشت - ۱۰:۴۵", status: "delivered" }
+  ]);
+  const [sendingSms, setSendingSms] = useState(false);
+
+  const getSmsPreviewContent = (tpl: "A" | "B" | "C") => {
+    if (tpl === "A") {
+      return `حامی گرامی تراز کارنامه جدید ${student.name} صادر شد. تراز کل: ۵۵۷۵ (رشد تراز جدید نسبت به تراز قبلی). دپارتمان سنجش چتر دانش.`;
+    }
+    if (tpl === "B") {
+      return `ملاقات مشاور علمی با داوطلب ${student.name} انجام شد. تصمیم ترمیمی: ارتقای ۲ ساعت فشرده تست‌زنی آیین دادرسی مدنی.`;
+    }
+    return `حامی گرامی، پرداخت قسط سوم شهریه شبیه‌ساز وکالت و قضاوت فرزند شما با موفقیت تایید شد. مانده معوقه: تسویه نهایی.`;
+  };
+
+  const handleSendMockSms = () => {
+    setSendingSms(true);
+    setTimeout(() => {
+      const newSms = {
+        id: `sms-${Date.now()}`,
+        content: getSmsPreviewContent(smsTemplate),
+        date: "هم‌اکنون",
+        status: "delivered" as const
+      };
+      setSentSmsLedger(prev => [newSms, ...prev]);
+      setSendingSms(false);
+    }, 1200);
+  };
 
   const [notifSms, setNotifSms] = useState(true);
   const [notifDrop, setNotifDrop] = useState(true);
@@ -83,6 +115,116 @@ export default function ParentsView({ student }: ParentsViewProps) {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+
+          {/* SMS Gateway Simulation Box */}
+          <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-5 text-right">
+            <span className="font-bold text-slate-805 text-sm block flex items-center gap-1.5 border-b border-slate-50 pb-2 justify-start">
+              <Smartphone className="text-indigo-650 animate-pulse" size={18} />
+              <span>درگاه پیامکی و رهگیری آنی گزارشات حامیان (s_sms Module Gateway)</span>
+            </span>
+
+            <p className="text-xs text-slate-500 leading-relaxed">
+              این سیستم با اتصال به زیرساخت مخابراتی هوش مصنوعی موسسه چتر دانش، فرآیند مخابره پیامک کارنامه، افت تراز و استریک روزانه والدین را عهده‌دار است. در ذیل می‌توانید عملکرد ارسال پیامک زنده را تست و ارزیابی کنید:
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Template Choice & Sandbox trigger */}
+              <div className="space-y-4 bg-slate-50 p-4.5 rounded-2xl border border-slate-150">
+                <span className="text-[11px] font-black text-slate-500 block">۱. انتخاب قالب پیامک آماده جهت ارسال به حامی:</span>
+                
+                <div className="space-y-2">
+                  <button
+                    onClick={() => setSmsTemplate("A")}
+                    className={`w-full text-right p-3 rounded-xl border text-xs font-bold transition cursor-pointer flex items-center justify-between ${
+                      smsTemplate === "A" 
+                        ? "bg-white border-indigo-200 text-indigo-900 shadow-xs" 
+                        : "bg-slate-100/55 border-slate-100 text-slate-550 hover:bg-slate-200"
+                    }`}
+                  >
+                    <span>📊 کارنامه و تراز جدید علمی (سنجش)</span>
+                    {smsTemplate === "A" && <span className="w-1 rounded-full h-1 bg-indigo-650"></span>}
+                  </button>
+
+                  <button
+                    onClick={() => setSmsTemplate("B")}
+                    className={`w-full text-right p-3 rounded-xl border text-xs font-bold transition cursor-pointer flex items-center justify-between ${
+                      smsTemplate === "B" 
+                        ? "bg-white border-indigo-200 text-indigo-900 shadow-xs" 
+                        : "bg-slate-100/55 border-slate-100 text-slate-550 hover:bg-slate-200"
+                    }`}
+                  >
+                    <span>🩺 برنامه کایزن ترمیمی (مربیگری)</span>
+                    {smsTemplate === "B" && <span className="w-1 rounded-full h-1 bg-indigo-600"></span>}
+                  </button>
+
+                  <button
+                    onClick={() => setSmsTemplate("C")}
+                    className={`w-full text-right p-3 rounded-xl border text-xs font-bold transition cursor-pointer flex items-center justify-between ${
+                      smsTemplate === "C" 
+                        ? "bg-white border-indigo-200 text-indigo-900 shadow-xs" 
+                        : "bg-slate-100/55 border-slate-100 text-slate-550 hover:bg-slate-200"
+                    }`}
+                  >
+                    <span>💳 شهریه و اقساط تحصیلی (Student Finance)</span>
+                    {smsTemplate === "C" && <span className="w-1 rounded-full h-1 bg-indigo-600"></span>}
+                  </button>
+                </div>
+
+                <div className="space-y-1 pt-1">
+                  <label className="text-[10px] font-bold text-slate-450 block font-sans">پیش‌نمایش پیامک آماده مخابره:</label>
+                  <div className="bg-slate-900 text-emerald-400 font-mono text-[11px] p-3 rounded-xl border border-slate-800 leading-relaxed text-right dir-rtl font-sans font-bold">
+                    « {getSmsPreviewContent(smsTemplate)} »
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={customPhone}
+                    onChange={(e) => setCustomPhone(e.target.value)}
+                    placeholder="شماره همراه حامی..."
+                    className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-center focus:outline-none focus:ring-2 focus:ring-indigo-600 text-slate-805"
+                  />
+                  <button
+                    onClick={handleSendMockSms}
+                    disabled={sendingSms}
+                    className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-1.5 shadow-md shadow-indigo-600/10 active:scale-95"
+                  >
+                    <Send size={11} className="rotate-180" />
+                    <span>{sendingSms ? "در حال ارسال..." : "ارسال پیامک"}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Sent Ledgers (Status track) */}
+              <div className="space-y-3 flex flex-col justify-between">
+                <div className="space-y-2 flex-grow">
+                  <span className="text-[11px] font-black text-slate-400 block flex items-center gap-1 justify-start">
+                    <History size={12} className="inline" />
+                    <span>آرشیو گزارش بورد پیامکی صادر شده حامی:</span>
+                  </span>
+
+                  <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
+                    {sentSmsLedger.map((sms) => (
+                      <div key={sms.id} className="p-3 bg-white border border-slate-150 rounded-xl text-right relative overflow-hidden space-y-1">
+                        <div className="flex justify-between items-center text-[9px]">
+                          <span className="font-mono text-slate-400">{sms.date}</span>
+                          <span className="bg-emerald-50 text-emerald-600 font-bold px-1.5 py-0.5 rounded border border-emerald-100">تحویل داده شد (Delivered)</span>
+                        </div>
+                        <p className="text-[10.5px] font-black text-slate-650 leading-relaxed font-sans">
+                          {sms.content}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="p-3 bg-indigo-50/50 rounded-xl border border-indigo-100 text-[10px] text-indigo-950 font-bold">
+                  💡 مدل خودکار: هنگامی که تراز آزمون جدید داوطلب صادر می‌شود، سیستم کایزن چتر دانش پیامک تراز تستی ترمیمی را مستقیماً به شماره اولیاء صادر خواهد کرد.
+                </div>
+              </div>
             </div>
           </div>
         </div>

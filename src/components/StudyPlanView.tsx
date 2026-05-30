@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Sparkles, CheckCircle2, RefreshCw, Calendar, Clock, BookOpen, ArrowUp, ArrowDown } from "lucide-react";
 import { motion } from "motion/react";
 import { DailyPlan } from "../types";
+import PomodoroTimer from "./PomodoroTimer";
 
 export default function StudyPlanView() {
   const [loading, setLoading] = useState(false);
@@ -84,6 +85,9 @@ export default function StudyPlanView() {
           <span>بهینه‌سازی برنامه مطالعاتی با AI</span>
         </button>
       </div>
+
+      {/* Pomodoro Timer and study reminder hub */}
+      <PomodoroTimer />
 
       {/* Progress tracking KPI bar */}
       <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-3" id="plan-weekly-progress-bar">

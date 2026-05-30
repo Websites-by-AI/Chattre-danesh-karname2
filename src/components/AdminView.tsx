@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { 
   Users, BarChart, UploadCloud, Film, Activity, Search, Filter, ShieldCheck, HeartPulse, Check,
   Terminal, Lock, Key, Copy, Layers, Server, Globe, Cpu, AlertCircle, FileCode, CheckSquare, Database, TrendingUp, Sparkles,
-  ChevronRight, ArrowRight, Play, BookOpen, Clock, Zap, List, RefreshCw, Target, Plus
+  ChevronRight, ArrowRight, Play, BookOpen, Clock, Zap, List, RefreshCw, Target, Plus, ShieldAlert, AlertTriangle
 } from "lucide-react";
 import { getSystemLogs, addSystemLog } from "../lib/syslogs";
 import { Student } from "../types";
@@ -146,6 +146,44 @@ export default function AdminView({ student }: { student: Student }) {
       if (status === "long-term") percentage = 0;
       return { ...phase, status, percentage };
     }));
+  };
+
+  // تابع شبیه‌سازی تراز داوطلبان متصل و همگام‌سازی بلادرنگ تالارهای تراز
+  const simulateStudentQei = (qei: number, success: number, bottlenecks: number, streak: number, description: string) => {
+    const savedData = localStorage.getItem(`arateb_goals_${student.id}`);
+    let parsed: any = {};
+    if (savedData) {
+      try {
+        parsed = JSON.parse(savedData);
+      } catch (e) {}
+    }
+    const updatedData = {
+      ...parsed,
+      currentQeiValue: qei,
+      currentSuccessRate: success,
+      currentBottleneckCount: bottlenecks,
+      currentStreakDays: streak,
+      latestQuizScore: success
+    };
+    localStorage.setItem(`arateb_goals_${student.id}`, JSON.stringify(updatedData));
+
+    // به‌روزرسانی تاریخچه ترند جهت یکنواختی نمودار تحصیلی داوطلب
+    const savedTrend = localStorage.getItem(`arateb_history_${student.id}`);
+    if (savedTrend) {
+      try {
+        const parsedTrend = JSON.parse(savedTrend);
+        if (Array.isArray(parsedTrend) && parsedTrend.length > 0) {
+          const lastIdx = parsedTrend.length - 1;
+          parsedTrend[lastIdx].actualTraz = qei;
+          localStorage.setItem(`arateb_history_${student.id}`, JSON.stringify(parsedTrend));
+        }
+      } catch (e) {}
+    }
+
+    addSystemLog("شبیه‌سازی تراز ادمین", "مدیر سیستم", `تغییر تراز شبیه‌ساز ادمین متصل داوطلب: تراز به ${qei} QEI تفییر یافت (${description})`);
+
+    // ایجاد یک پالس عمومی جهت همگام‌سازی اجزای برنامه در سایر تب‌ها
+    window.dispatchEvent(new Event("qei-simulated-update"));
   };
 
   const handleAddCustomPhase = (e: React.FormEvent) => {
@@ -1148,6 +1186,112 @@ export default function AdminView({ student }: { student: Student }) {
                     <p className="text-[10px] text-slate-500 leading-normal font-semibold">پشتیبانی کامل از سایر زبان‌ها با تغییر قالب یونیکد ملل، شبیه‌سازی محاکم و دادگاه‌های نمایشی با فناوری‌های واقعیت مجازی/افزوده جهت تجربه کاملاً کاربردی و بی‌رقیب داوطلبان کنکور وکلای بین‌الملل.</p>
                   </div>
 
+                </div>
+              </div>
+
+              {/* Telemetry and Simulation Control Hub (Added from Candidate Refactoring) */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 text-right">
+                
+                {/* Simulated Web Application telemetry and cloud health */}
+                <div className="bg-slate-900 text-white p-6 rounded-3xl border border-slate-800 shadow-xl relative overflow-hidden" id="admin-cloud-system-status">
+                  <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+                  <div className="relative z-10 flex flex-col h-full justify-between gap-6">
+                    <div className="space-y-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center shrink-0">
+                          <Layers size={24} className="text-indigo-400 animate-pulse" />
+                        </div>
+                        <div className="space-y-1 text-right">
+                          <div className="flex items-center gap-2">
+                            <h4 className="text-sm font-black text-white">زیرساخت ابری هوشمند چتر دانش</h4>
+                            <span className="px-2 py-0.5 bg-emerald-500/25 text-emerald-400 text-[8px] font-black rounded-full border border-emerald-500/20 flex items-center gap-1 uppercase">
+                              <span className="w-1 h-1 rounded-full bg-emerald-400 animate-ping" />
+                              <span>عملیاتی (Production)</span>
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-400 leading-relaxed font-medium">
+                            توزیع بار بهینه کدرشته‌ها و داده‌های داوطلبان بر روی کانتینرهای Cloud Run.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="bg-slate-950/85 p-3.5 rounded-2xl border border-white/[0.04] space-y-2 text-[11px] text-slate-350 leading-relaxed font-semibold">
+                        <div><strong className="text-white">روش توزیع:</strong> معماری چندمستأجری ابری بر پایه شناسه یکتای موسسات</div>
+                        <div><strong className="text-white">لایه‌های امنیتی:</strong> همگام مربیگری، ترازها، کارنامه‌ها و پروتکل‌های رمزگذاری Admin-v2 فعال و ایمن است.</div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2.5 pt-2">
+                      <div className="bg-white/5 border border-white/10 p-2.5 rounded-xl text-center">
+                        <span className="text-[8px] text-slate-500 block font-black">پورت فعال</span>
+                        <span className="text-xs font-mono font-black text-indigo-300">3000</span>
+                      </div>
+                      <div className="bg-white/5 border border-white/10 p-2.5 rounded-xl text-center">
+                        <span className="text-[8px] text-slate-500 block font-black">تأخیر شبکه</span>
+                        <span className="text-xs font-mono font-black text-amber-400">42ms</span>
+                      </div>
+                      <div className="bg-white/5 border border-white/10 p-2.5 rounded-xl text-center">
+                        <span className="text-[8px] text-slate-500 block font-black">Uptime S1</span>
+                        <span className="text-xs font-mono font-black text-emerald-400">99.9%</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Simulated Student QEI parameters adjust sandbox */}
+                <div className="bg-white p-6 rounded-3xl border border-slate-150 shadow-sm space-y-4">
+                  <div className="space-y-1">
+                    <span className="p-1 px-2.5 bg-rose-50 text-rose-700 text-[9px] rounded-lg font-black border border-rose-150 inline-block">ابزار شبیه‌ساز توسعه و پایش</span>
+                    <h4 className="text-sm font-black text-slate-900 flex items-center gap-1.5 justify-start">
+                      <ShieldAlert size={16} className="text-rose-600" />
+                      <span>پیشگاه کنترل و شبیه‌سازی تراز داوطلبان (QEI Control Sandbox)</span>
+                    </h4>
+                    <p className="text-slate-500 text-[11px] leading-relaxed">
+                      به عنوان مدیر سیستم، مایلید کدام حالت کارنامه را برای داوطلب متصل (<strong className="text-blue-900 font-black">{student.name}</strong>) در لایه محلی شبیه‌سازی کنید؟ با شبیه‌سازی تراز، هشدارهای تله‌های تستی کایزن بلافاصله در داشبورد داوطلب بازنشانی و همگام می‌گردند.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 pt-2">
+                    <button
+                      onClick={() => simulateStudentQei(4850, 42, 5, 3, "افت شدید تراز و بحران تله تستی")}
+                      className="px-3.5 py-3 bg-red-50 hover:bg-red-100 text-red-700 font-extrabold text-xs rounded-xl border border-red-200 cursor-pointer transition flex flex-col items-center justify-center gap-1 text-center"
+                      id="btn-admin-sim-severe-drop"
+                    >
+                      <AlertTriangle size={15} className="animate-pulse" />
+                      <span className="font-sans font-black">🚨 شبیه‌سازی افت شدید</span>
+                      <span className="text-[9px] text-red-600/80 font-mono">۴,۸۵۰ QEI</span>
+                    </button>
+
+                    <button
+                      onClick={() => simulateStudentQei(5100, 59, 3, 14, "روند نزولی تراز و عارضه‌یابی")}
+                      className="px-3.5 py-3 bg-amber-50 hover:bg-amber-100 text-amber-850 font-extrabold text-xs rounded-xl border border-amber-200 cursor-pointer transition flex flex-col items-center justify-center gap-1 text-center"
+                      id="btn-admin-sim-warning"
+                    >
+                      <AlertTriangle size={15} className="animate-pulse text-amber-600" />
+                      <span className="font-sans font-black">⚠️ شبیه‌سازی افت متوسط</span>
+                      <span className="text-[9px] text-amber-700/80 font-mono">۵,۱۰۰ QEI</span>
+                    </button>
+
+                    <button
+                      onClick={() => simulateStudentQei(5575, 59, 3, 14, "بازنشانی پرونده به مقادیر پیش‌فرض کانون")}
+                      className="px-3.5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs rounded-xl border border-slate-200 cursor-pointer transition flex flex-col items-center justify-center gap-1 text-center"
+                      id="btn-admin-sim-reset"
+                    >
+                      <RefreshCw size={15} className="text-slate-650" />
+                      <span className="font-sans font-black">⚙️ بازنشانی تراز پایه</span>
+                      <span className="text-[9px] text-slate-600/80 font-mono">۵,۵۷۵ QEI</span>
+                    </button>
+
+                    <button
+                      onClick={() => simulateStudentQei(6850, 85, 0, 15, "موفقیت کامل در ممیزی کایزن")}
+                      className="px-3.5 py-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-extrabold text-xs rounded-xl border border-emerald-200 cursor-pointer transition flex flex-col items-center justify-center gap-1 text-center"
+                      id="btn-admin-sim-excellent"
+                    >
+                      <Sparkles size={15} className="text-emerald-600 animate-spin-slow" />
+                      <span className="font-sans font-black">🌟 شبیه‌سازی تراز طلایی</span>
+                      <span className="text-[9px] text-emerald-700/80 font-mono">۶,۸۵۰ QEI</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 

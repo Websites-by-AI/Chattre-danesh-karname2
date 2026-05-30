@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Table, Brain, Smile, CalendarCheck, ShieldCheck, Download, Sparkles, AlertCircle, Share2, ClipboardList, Clock, Activity, Zap, Plus } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from "recharts";
+import { LineChart, Line, BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from "recharts";
 import { Student, Exam, Weakness, PsychologicalAnalysis, DailyPlan } from "../types";
 
 const CustomTooltip = ({ active, payload }: any) => {
@@ -84,6 +84,11 @@ const CustomTooltip = ({ active, payload }: any) => {
   return null;
 };
 
+function toPersianNum(num: number | string): string {
+  const persianDigits = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
+  return String(num).replace(/[0-9]/g, (w) => persianDigits[parseInt(w, 10)]);
+}
+
 interface ReportCardViewProps {
   student: Student;
   onNavigate?: (view: any) => void;
@@ -99,6 +104,9 @@ export default function ReportCardView({ student, onNavigate }: ReportCardViewPr
   const [psychological, setPsychological] = useState<PsychologicalAnalysis | null>(null);
   const [remedialPlan, setRemedialPlan] = useState<DailyPlan[]>([]);
   const [estimatedTraz, setEstimatedTraz] = useState<number>(0);
+
+  const [prevTraz, setPrevTraz] = useState<number | null>(null);
+  const [isGlowing, setIsGlowing] = useState<boolean>(false);
 
   const mockExams: Exam[] = [
     {
@@ -322,6 +330,17 @@ export default function ReportCardView({ student, onNavigate }: ReportCardViewPr
     triggerAiAnalysis(currentExam);
   }, [selectedExamId]);
 
+  useEffect(() => {
+    if (prevTraz !== null && currentExam.traz > prevTraz) {
+      setIsGlowing(true);
+      const timer = setTimeout(() => {
+        setIsGlowing(false);
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+    setPrevTraz(currentExam.traz);
+  }, [currentExam.traz]);
+
   const handleDownloadPamphlet = () => {
     setIsAlertVisible(true);
     setTimeout(() => {
@@ -360,21 +379,70 @@ export default function ReportCardView({ student, onNavigate }: ReportCardViewPr
 
       {/* Main summary headers displaying current statistics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4" id="report-assessment-stats">
-        <div className="bg-gradient-to-tr from-slate-900 via-slate-950 to-slate-950 p-5 rounded-2xl text-white text-right">
+        <motion.div 
+          animate={isGlowing ? {
+            borderColor: "rgba(16, 185, 129, 0.5)",
+            boxShadow: "0 0 25px rgba(16, 185, 129, 0.6)",
+            scale: 1.03,
+          } : {
+            borderColor: "rgba(255, 255, 255, 0)",
+            boxShadow: "0 0 0px rgba(0,0,0,0)",
+            scale: 1,
+          }}
+          transition={{ type: "spring", stiffness: 300, damping: 20 }}
+          className="relative bg-gradient-to-tr from-slate-900 via-slate-950 to-slate-950 p-5 rounded-2xl text-white text-right border border-transparent overflow-hidden"
+          id="report-final-traz-card"
+        >
+          {isGlowing && (
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-emerald-500/10 animate-pulse pointer-events-none rounded-2xl" 
+            />
+          )}
           <p className="text-slate-400 text-[10px] font-bold">تراز علمی نهایی کانون</p>
-          <div className="text-3xl font-black mt-1 font-mono">{currentExam.traz}</div>
-        </div>
+          <div className="text-3xl font-black mt-1 font-mono flex items-center justify-between">
+            {isGlowing ? (
+              <motion.span
+                initial={{ scale: 0.85, filter: "blur(2px)" }}
+                animate={{ scale: [1, 1.15, 1], filter: "blur(0px)" }}
+                transition={{ duration: 0.5 }}
+                className="text-emerald-400 drop-shadow-[0_0_10px_rgba(52,211,153,0.9)] inline-block"
+              >
+                {toPersianNum(currentExam.traz)}
+              </motion.span>
+            ) : (
+              <span>{toPersianNum(currentExam.traz)}</span>
+            )}
+
+            <AnimatePresence>
+              {isGlowing && prevTraz !== null && currentExam.traz > prevTraz && (
+                <motion.span
+                  initial={{ opacity: 0, x: -10, scale: 0.7 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, x: 10, scale: 0.7 }}
+                  className="bg-emerald-500 text-slate-950 text-[10px] px-2 py-0.5 rounded-full font-black flex items-center gap-0.5 font-sans"
+                >
+                  <span>▲</span>
+                  <span>{toPersianNum(currentExam.traz - prevTraz)}+</span>
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </div>
+        </motion.div>
+
         <div className="bg-gradient-to-tr from-blue-950 to-indigo-950 p-5 rounded-2xl text-white text-right">
           <p className="text-indigo-200 text-[10px] font-bold">رتبه کشوری شبیه‌ساز</p>
-          <div className="text-3xl font-black mt-1 font-mono">{currentExam.rank}</div>
+          <div className="text-3xl font-black mt-1 font-mono">{toPersianNum(currentExam.rank)}</div>
         </div>
-        <div className="bg-gradient-to-tr from-emerald-850 to-emerald-950 p-5 rounded-2xl text-white text-right">
+        <div className="bg-gradient-to-tr from-emerald-850 to-emerald-950 p-5 rounded-xl text-white text-right">
           <p className="text-emerald-300 text-[10px] font-bold">درصد انطباق پاسخ‌های صحیح</p>
-          <div className="text-3xl font-black mt-1 font-mono">{currentExam.overallPercentage}٪</div>
+          <div className="text-3xl font-black mt-1 font-mono">{toPersianNum(currentExam.overallPercentage)}٪</div>
         </div>
         <div className="bg-gradient-to-tr from-purple-950 to-purple-950 p-5 rounded-2xl text-white text-right">
           <p className="text-purple-300 text-[10px] font-bold">تخمین تراز در آزمون بعد</p>
-          <div className="text-3xl font-black mt-1 font-mono">{loading ? "پیگیری..." : `${estimatedTraz}`}</div>
+          <div className="text-3xl font-black mt-1 font-mono">{loading ? "پیگیری..." : toPersianNum(estimatedTraz)}</div>
         </div>
       </div>
 
@@ -448,17 +516,18 @@ export default function ReportCardView({ student, onNavigate }: ReportCardViewPr
               >
                 {/* 1. Numerical Table Tab */}
                 {activeTab === "numeric" && (
-                  <div className="space-y-4" id="numeric-tab-content">
-                    <div className="overflow-x-auto rounded-2xl border border-slate-100 shadow-sm text-right">
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6" id="numeric-tab-content">
+                    {/* Numerical table (Report Card) */}
+                    <div className="lg:col-span-8 overflow-x-auto rounded-2xl border border-slate-100 shadow-sm text-right bg-white">
                       <table className="w-full text-right border-collapse text-xs" dir="rtl">
                         <thead>
                           <tr className="bg-slate-50 border-b border-slate-100 text-slate-600 font-bold">
-                            <th className="py-4 px-6 text-right">موضوع درسی حقوقی</th>
-                            <th className="py-4 px-6 text-right">درصد انطباق علمی</th>
-                            <th className="py-4 px-6 text-emerald-700 text-right">تعداد پاسخ‌های صحیح</th>
-                            <th className="py-4 px-6 text-rose-600 text-right">تعداد پاسخ‌های غلط (تله)</th>
-                            <th className="py-4 px-6 text-slate-400 text-right">گزینه‌های دست‌نخورده / سفید</th>
-                            <th className="py-4 px-6 text-right">برچسب ممیزی علمی</th>
+                            <th className="py-4 px-6 text-right font-sans font-bold">موضوع درسی حقوقی</th>
+                            <th className="py-4 px-6 text-right font-sans font-bold">درصد انطباق علمی</th>
+                            <th className="py-4 px-6 text-emerald-750 text-right font-sans font-bold">تعداد پاسخ‌های صحیح</th>
+                            <th className="py-4 px-6 text-rose-600 text-right font-sans font-bold">تعداد پاسخ‌های غلط (تله)</th>
+                            <th className="py-4 px-6 text-slate-400 text-right font-sans font-bold">گزینه‌های دست‌نخورده / سفید</th>
+                            <th className="py-4 px-6 text-right font-sans font-bold">برچسب ممیزی علمی</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -479,7 +548,7 @@ export default function ReportCardView({ student, onNavigate }: ReportCardViewPr
                                 <td className="py-4 px-6 text-right">
                                   <div className="flex items-center gap-3">
                                     <span className="font-mono font-bold text-slate-900 w-10 shrink-0 text-right block">
-                                      {lesson.percentage}٪
+                                      {toPersianNum(lesson.percentage)}٪
                                     </span>
                                     <div className="w-28 bg-slate-100 rounded-full h-2 overflow-hidden hidden sm:block">
                                       <motion.div
@@ -497,10 +566,10 @@ export default function ReportCardView({ student, onNavigate }: ReportCardViewPr
                                     </div>
                                   </div>
                                 </td>
-                                <td className="py-4 px-6 font-mono text-emerald-705 font-bold text-right">{lesson.correct} سوال</td>
-                                <td className="py-4 px-6 font-mono text-rose-600 font-bold text-right">{lesson.wrong} سوال</td>
-                                <td className="py-4 px-6 font-mono text-slate-400 text-right">{lesson.empty} سفید</td>
-                                <td className="py-4 px-6 text-right">
+                                <td className="py-4 px-6 font-mono text-emerald-755 font-bold text-right">{toPersianNum(lesson.correct)} سوال</td>
+                                <td className="py-4 px-6 font-mono text-rose-600 font-bold text-right">{toPersianNum(lesson.wrong)} سوال</td>
+                                <td className="py-4 px-6 font-mono text-slate-400 text-right">{toPersianNum(lesson.empty)} سفید</td>
+                                <td className="py-4 px-6 text-right font-sans">
                                   <span className={`px-2.5 py-1 text-[9.5px] font-black border rounded-full ${statusColor}`}>
                                     {statusText}
                                   </span>
@@ -510,6 +579,68 @@ export default function ReportCardView({ student, onNavigate }: ReportCardViewPr
                           })}
                         </tbody>
                       </table>
+                    </div>
+
+                    {/* Bar Chart representing percent of subjects */}
+                    <div className="lg:col-span-4 bg-slate-50/50 p-5 rounded-2xl border border-slate-100 flex flex-col justify-between" id="report-bar-chart-card">
+                      <div className="space-y-4">
+                        <div className="flex items-center gap-2 justify-start text-right" dir="rtl">
+                          <span className="p-1.5 bg-indigo-50 text-indigo-700 text-xs rounded-xl font-black">
+                            <Activity size={14} />
+                          </span>
+                          <div>
+                            <h3 className="font-sans font-black text-slate-900 text-xs text-right">وضعیت درصد دروس</h3>
+                            <p className="text-slate-400 text-[10px] font-bold text-right">مقایسه و ممیزی بصری عملکرد دروس شبیه‌ساز</p>
+                          </div>
+                        </div>
+
+                        {/* Chart container */}
+                        <div className="h-60" id="lessons-bar-chart-wrapper">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart
+                              data={currentExam.lessons}
+                              layout="vertical"
+                              margin={{ top: 5, right: 10, left: -25, bottom: 5 }}
+                            >
+                              <XAxis type="number" domain={[0, 100]} tickFormatter={(val) => `${toPersianNum(val)}٪`} fontSize={9} />
+                              <YAxis dataKey="lessonName" type="category" width={80} fontSize={8.5} axisLine={false} tickLine={false} />
+                              <RechartsTooltip
+                                formatter={(value: any) => [`${toPersianNum(value)}٪`, "درصد انطباق"]}
+                                labelStyle={{ color: "#334155", fontWeight: "bold", fontSize: "11px", textAlign: "right" }}
+                                contentStyle={{ borderRadius: "12px", border: "1px solid #e2e8f0" }}
+                              />
+                              <Bar dataKey="percentage" radius={[0, 4, 4, 0]} barSize={12}>
+                                {currentExam.lessons.map((entry, idx) => {
+                                  let color = "#10b981"; // green-500
+                                  if (entry.percentage < 30) {
+                                    color = "#ef4444"; // rose-500
+                                  } else if (entry.percentage < 55) {
+                                    color = "#f59e0b"; // amber-500
+                                  }
+                                  return <Cell key={`cell-${idx}`} fill={color} />;
+                                })}
+                              </Bar>
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+
+                        {/* Immediate Study Required Alert */}
+                        <div className="space-y-2 text-right pt-2 border-t border-slate-105" dir="rtl">
+                          <span className="text-[10px] text-slate-400 font-extrabold block">📌 دروس مشمول مطالعه اضطراری و فوری:</span>
+                          <div className="space-y-1">
+                            {currentExam.lessons.filter(l => l.percentage < 55).length === 0 ? (
+                              <p className="text-[10px] text-emerald-600 font-bold">🎉 فوق‌العاده! همه دروس در محدوده مجاز و بدون نمره منفی مفرط هستند.</p>
+                            ) : (
+                              currentExam.lessons.filter(l => l.percentage < 55).map((l, index) => (
+                                <div key={index} className="flex items-center justify-between bg-white p-2.5 rounded-xl border border-slate-150 shadow-2xs">
+                                  <span className="text-[9px] font-black text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-100">نیاز فوری به مطالعه ⚠️</span>
+                                  <span className="text-xs font-bold text-slate-700">{l.lessonName} ({toPersianNum(l.percentage)}٪)</span>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )}

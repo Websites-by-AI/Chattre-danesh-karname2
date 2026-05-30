@@ -2,17 +2,19 @@ import { useState, useEffect } from "react";
 import { 
   Sparkles, Calendar, TrendingUp, AlertTriangle, CheckSquare, Target, 
   Quote, ChevronLeft, Zap, Smile, HeartPulse, Brain, Compass, BookOpen, Clock, Check, Layers, Users, ShieldAlert,
-  RefreshCw, X
+  RefreshCw, X, CreditCard
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { Student, Weakness, DailyPlan, TestTrap } from "../types";
 import GoalTracker from "./GoalTracker";
 import { addSystemLog } from "../lib/syslogs";
 import { getTestTraps } from "../lib/traps";
+import AICommandCenter from "./AICommandCenter";
+import { toPersianNum } from "../lib/utils";
 
 interface DashboardViewProps {
   student: Student;
-  onNavigate: (view: "report" | "schedule" | "counselor" | "progress") => void;
+  onNavigate: (view: "report" | "schedule" | "counselor" | "progress" | "traps") => void;
 }
 
 export default function DashboardView({ student, onNavigate }: DashboardViewProps) {
@@ -74,9 +76,119 @@ export default function DashboardView({ student, onNavigate }: DashboardViewProp
   const [optimizationLogs, setOptimizationLogs] = useState<string[]>([]);
   const [showCelebration, setShowCelebration] = useState<boolean>(false);
 
-  const toPersianNum = (num: number | string) => {
-    const persianDigits = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
-    return num.toString().replace(/\d/g, (x) => persianDigits[parseInt(x)]);
+  // --- STUDENT FINTECH INSTALLMENTS STATE ---
+  const [installmentThreePaid, setInstallmentThreePaid] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [billingLogs, setBillingLogs] = useState<{ id: string; amount: string; date: string; action: string }[]>([
+    { id: "bill-1", amount: "۱,۴۰۰,۰۰۰ تومان", date: "۲۹ فروردین ۱۴۰۵", action: "قسط اول شبیه‌ساز (موفق) ✓" },
+    { id: "bill-2", amount: "۱,۴۰۰,۰۰۰ تومان", date: "۲۹ اردیبهشت ۱۴۰۵", action: "قسط دوم شبیه‌ساز (موفق) ✓" }
+  ]);
+  const [mockCard, setMockCard] = useState("");
+  const [mockCvv, setMockCvv] = useState("");
+  const [mockOtp, setMockOtp] = useState("");
+  const [payingInModal, setPayingInModal] = useState(false);
+
+  // --- STUDY LEARNPSYCH STATE ---
+  const [psyErrorRate, setPsyErrorRate] = useState<number>(41); // Default to 41% (which is 100 - successRate)
+  const [psyTimePerQuestion, setPsyTimePerQuestion] = useState<number>(95); // Default to 95 seconds
+  const [isDiagnosingPsy, setIsDiagnosingPsy] = useState(false);
+  const [psyDiagResult, setPsyDiagResult] = useState<string | null>(null);
+  const [showPsyDiagCard, setShowPsyDiagCard] = useState(false);
+  const [psyDiagLogs, setPsyDiagLogs] = useState<string[]>([]);
+
+  useEffect(() => {
+    setPsyErrorRate(100 - successRate);
+  }, [successRate]);
+
+  // Calculate fatigue
+  const calculateFatigue = () => {
+    let base = 25;
+    base += (psyErrorRate * 0.4);
+    if (psyTimePerQuestion > 90) {
+      base += (psyTimePerQuestion - 90) * 0.6;
+    } else if (psyTimePerQuestion < 40) {
+      base += (40 - psyTimePerQuestion) * 0.4;
+    }
+    base += (streakDays * 0.8);
+    return Math.min(100, Math.max(0, Math.round(base)));
+  };
+
+  // Calculate anxiety
+  const calculateAnxiety = () => {
+    let base = 20;
+    base += (psyErrorRate * 0.6);
+    const deviation = Math.abs(psyTimePerQuestion - 65);
+    base += (deviation * 0.55);
+    return Math.min(100, Math.max(0, Math.round(base)));
+  };
+
+  const fatiguePercent = calculateFatigue();
+  const anxietyPercent = calculateAnxiety();
+
+  const readinessScoreValue = Math.min(100, Math.max(0, Math.round(
+    (successRate * 0.45) + 
+    (streakDays * 1.5) + 
+    (100 - fatiguePercent) * 0.15 + 
+    (100 - anxietyPercent) * 0.1
+  )));
+
+  const getFatigueLabel = (val: number) => {
+    if (val < 45) return { text: "عالی و باانرژی (آمادگی آلفا)", color: "text-emerald-700 bg-emerald-50 border-emerald-100" };
+    if (val < 70) return { text: "خستگی خفیف علمی (نیاز به تفریح خلاقانه)", color: "text-amber-700 bg-amber-50 border-amber-100" };
+    return { text: "اشباع شناختی و فرسودگی شدید (استراحت فوری الزامی)", color: "text-rose-750 bg-rose-50 border-rose-100 animate-pulse font-black" };
+  };
+
+  const getAnxietyLabel = (val: number) => {
+    if (val < 40) return { text: "تمرکز آرام و مطلوب (صلابت وکالتی)", color: "text-emerald-700 bg-emerald-50 border-emerald-100" };
+    if (val < 65) return { text: "اضطراب محرک و سازنده (دقت بالا)", color: "text-yellow-700 bg-yellow-50 border-yellow-105" };
+    if (val < 85) return { text: "اضطراب حاد زمان‌زدگی (شتاب‌زدگی تستی)", color: "text-orange-705 bg-orange-50 border-orange-100" };
+    return { text: "وسواس تحلیل و انسداد شناختی (تردید فرساینده)", color: "text-rose-750 bg-rose-50 border-rose-100 animate-pulse font-black" };
+  };
+
+  const fatigueLabel = getFatigueLabel(fatiguePercent);
+  const anxietyLabel = getAnxietyLabel(anxietyPercent);
+
+  const getPsyClinicalAdvice = () => {
+    if (fatiguePercent > 70 && anxietyPercent > 70) {
+      return "وضعیت قرمز (بحران فرسودگی و اضطراب همزمان): الگوی بالا رفتن خطاهای تستی همراه با مکث‌های طولانی در سوالات، نمایانگر خستگی مغزی شدید است. در این حالت سلول‌های کورتکس پیش‌پیشانی دچار انباشت آمونیاک و تخلیه دوپامین شده‌اند. اکیداً توصیه می‌شود امروز مطالعه را متوقف کرده، حداقل ۶ ساعت استراحت مطلق داشته باشید و فردا از تکنیک پومودورو ۲۵ دقیقه‌ای استفاده کنید.";
+    }
+    if (fatiguePercent > 70) {
+      return "فرسودگی شدید شناختی: شما علیرغم انگیزه کافی، به دلیل تداوم مطالعه بی وقفه روزهای اخیر دچار سندرم ذوب حافظه کوتاه‌مدت شده‌اید. خطاهای تستی شما عمدتاً ناشی از خطای دیداری (نخواندن کلمات کلیدی نظیر 'است'، 'نیست') است. ۲۴ ساعت قرنطینه مطالعاتی پسیو (عدم استفاده از کتاب و موبایل) عملکرد شما را بازیابی خواهد کرد.";
+    }
+    if (anxietyPercent > 70) {
+      return "اضطراب مخرب ثانیه‌ای: زمان صرف‌شده غیرمعمول یا عجله بیش از حد نشان می‌دهد شما دچار وسواس بیش‌ازحد در انتخاب گزینه‌ها یا ترس از اتمام ثانیه‌ها هستید. این وضعیت باعث کاهش تراز علمی شما در دروس حقوق مدنی می‌شود زیرا این مباحث به آرامش تحلیلی نیاز دارند. تکنیک صبوری کائناتی و تنفس دیافراگمی ۴-۷-۸ قبل از آغاز پکیج آزمون را تمرین کنید.";
+    }
+    if (fatiguePercent < 45 && anxietyPercent < 40) {
+      return "وضعیت آلفای طلایی: روان و ذهن شما در ایده آل ترین شرایط بیوشیمیایی و شناختی برای درک موضوعات پیچیده نظیر تعارض قوانین و خیانت در امانت قرار دارد. قدرت حل تله‌ها و سلاست تصمیم‌گیری مقتدرانه شما عالی است. هم‌اکنون بهترین زمان برای زدن تست‌های دوره ای با باجه دادرسی سخت است.";
+    }
+    return "وضعیت متعادل و باثبات: سطح هوشیاری و عملکرد شناختی شما در محدوده طبیعی قرار دارد. خطاهای جزیی موجود معمولی و رفع‌شدنی هستند. با همین پروتکل تمرکزی به مطالعه ادامه دهید و نوشیدن آب کافی و تمرین‌های کششی عضلات گردن را هر ۲ ساعت فراموش نکنید.";
+  };
+
+  const handleTriggerPsyDiag = () => {
+    setIsDiagnosingPsy(true);
+    setShowPsyDiagCard(true);
+    setPsyDiagLogs([]);
+    setPsyDiagResult(null);
+
+    const logs = [
+      "فراخوانی توابع بیومتریک و بارگذاری الگوریتم ردیابی تمرکز (LearnPsych)...",
+      "تحلیل میانگین تاخیر مکث‌ها بر روی گزینه‌های انحرافی قوانین شکلی و کتب مدنی...",
+      "بررسی تناوب لرزش زمانی (Micro-delay) در تست‌های اخیر حقوق تجارت...",
+      "محاسبه ضریب خستگی سیناپسی ناشی از مطالعه متوالی روزهای اخیر...",
+      "شناسایی الگوی اضطراب اضطراری با انطباق نرخ خطا بر زمان..."
+    ];
+
+    let step = 0;
+    const interval = setInterval(() => {
+      if (step < logs.length) {
+        setPsyDiagLogs(prev => [...prev, logs[step]]);
+        step++;
+      } else {
+        clearInterval(interval);
+        setIsDiagnosingPsy(false);
+        setPsyDiagResult(getPsyClinicalAdvice());
+      }
+    }, 700);
   };
 
   const startQualityImprovement = () => {
@@ -257,6 +369,24 @@ export default function DashboardView({ student, onNavigate }: DashboardViewProp
     };
   }, []);
 
+  // همگام‌سازی بلادرنگ تراز داوطلب با شبیه‌ساز ادمین متصل
+  useEffect(() => {
+    const handleQeiSim = () => {
+      const saved = localStorage.getItem(`arateb_goals_${student.id}`);
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (parsed.currentQeiValue !== undefined) setQeiValue(parsed.currentQeiValue);
+          if (parsed.currentSuccessRate !== undefined) setSuccessRate(parsed.currentSuccessRate);
+          if (parsed.currentBottleneckCount !== undefined) setBottleneckCount(parsed.currentBottleneckCount);
+          if (parsed.currentStreakDays !== undefined) setStreakDays(parsed.currentStreakDays);
+        } catch (e) {}
+      }
+    };
+    window.addEventListener("qei-simulated-update", handleQeiSim);
+    return () => window.removeEventListener("qei-simulated-update", handleQeiSim);
+  }, [student.id]);
+
   const handleMachineStateChange = (state: string) => {
     setMachineState(state);
     switch (state) {
@@ -290,66 +420,21 @@ export default function DashboardView({ student, onNavigate }: DashboardViewProp
   return (
     <div className="space-y-6" id="dashboard-view-container">
       
-      {/* Prime Header Dashboard Welcomer */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-50/40 rounded-full blur-2xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-32 h-32 bg-blue-50/40 rounded-full blur-2xl pointer-events-none" />
-        
-        <div className="relative z-10 space-y-1 text-right">
-          <h1 className="text-xl md:text-2xl font-black text-slate-800">
-            خوش آمدید، {student.name} گرامی 👋
-          </h1>
-          <p className="text-xs text-slate-400 font-medium">
-            مدیریت تراز تحصیلی، مانیتورینگ زنده پرونده و حل علمی تله‌های تستی چتر دانش
-          </p>
-        </div>
-        
-        <div className="relative z-10 font-mono text-left bg-slate-50 border border-slate-100 p-3 rounded-2xl flex items-center gap-3">
-          <div className="text-right">
-            <span className="text-[10px] text-slate-400 block font-sans font-bold">شماره داوطلبی</span>
-            <span className="text-xs font-black text-indigo-950">{toPersianNum(student.code)}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Cloud & System Operational Status Card */}
-      <motion.div 
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="bg-slate-900 text-white p-5 rounded-3xl border border-slate-800 shadow-2xl relative overflow-hidden" id="cloud-system-status-card"
-      >
-        <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-center shrink-0 shadow-inner">
-              <Layers size={28} className="text-indigo-400 animate-pulse" />
-            </div>
-            <div className="space-y-1 text-right">
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-black text-white">زیرساخت ابری هوشمند چتر دانش</h3>
-                <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 text-[8px] font-black rounded-full border border-emerald-500/20 flex items-center gap-1 uppercase">
-                   <div className="w-1 h-1 rounded-full bg-emerald-400" />
-                   <span>عملیاتی</span>
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed font-medium">
-                توزیع میکروسرویسی بار بر روی خوشه‌های کلاود اختصاصی؛ تمام داده‌های تراز و فرآیندهای مربیگری تحت پروتکل امنیتی Admin-v2 فعال و همگام است.
-              </p>
-            </div>
-          </div>
-          
-          <div className="grid grid-cols-2 gap-3 min-w-[200px]">
-            <div className="bg-white/5 border border-white/10 p-2 rounded-xl text-center">
-              <span className="text-[8px] text-slate-500 block font-bold">Latency</span>
-              <span className="text-[11px] font-mono font-black text-amber-400">42ms</span>
-            </div>
-            <div className="bg-white/5 border border-white/10 p-2 rounded-xl text-center">
-              <span className="text-[8px] text-slate-500 block font-bold">Uptime S1</span>
-              <span className="text-[11px] font-black text-indigo-300">99.9%</span>
-            </div>
-          </div>
-        </div>
-      </motion.div>
+      {/* Prime AI Command Center & Intelligence Header */}
+      <AICommandCenter 
+        studentName={student.name}
+        readinessScore={readinessScoreValue}
+        anxiety={anxietyPercent}
+        fatigue={fatiguePercent}
+        criticalTraps={criticalTrapsCount}
+        lawUpdates={2} // Mocked hot-swap count
+        successRate={successRate}
+        onQuickAction={(type) => {
+          if (type === "traps") onNavigate("traps");
+          if (type === "laws") onNavigate("traps"); // Navigate to traps where legislation module lives
+          if (type === "mission") onNavigate("counselor");
+        }}
+      />
 
       {/* Visual pulsing warning indicator for qeiValue < 5200 */}
       <AnimatePresence>
@@ -759,60 +844,6 @@ export default function DashboardView({ student, onNavigate }: DashboardViewProp
                   <span>بازنشانی تراز به مقدار پایه</span>
                 </button>
               )}
-
-              <button
-                onClick={() => {
-                  const targetQei = 4850;
-                  setQeiValue(targetQei);
-                  setShowCelebration(false);
-                  
-                  const savedData = localStorage.getItem(`arateb_goals_${student.id}`);
-                  let parsed = {};
-                  if (savedData) {
-                    try {
-                      parsed = JSON.parse(savedData);
-                    } catch (e) {}
-                  }
-                  
-                  const updatedData = {
-                    ...parsed,
-                    currentQeiValue: targetQei,
-                  };
-                  localStorage.setItem(`arateb_goals_${student.id}`, JSON.stringify(updatedData));
-                }}
-                className="px-4 py-3 bg-red-50 hover:bg-red-150 text-red-700 font-extrabold text-xs rounded-xl border border-red-200 cursor-pointer transition-all flex items-center gap-1.5 shrink-0 shadow-sm font-sans"
-                id="btn-simulate-qei-drop"
-              >
-                <AlertTriangle size={13} className="animate-pulse text-red-650" />
-                <span>شبیه‌سازی افت شدید تراز (به ۴,۸۵۰ QEI)</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  const targetQei = 5100;
-                  setQeiValue(targetQei);
-                  setShowCelebration(false);
-                  
-                  const savedData = localStorage.getItem(`arateb_goals_${student.id}`);
-                  let parsed = {};
-                  if (savedData) {
-                    try {
-                      parsed = JSON.parse(savedData);
-                    } catch (e) {}
-                  }
-                  
-                  const updatedData = {
-                    ...parsed,
-                    currentQeiValue: targetQei,
-                  };
-                  localStorage.setItem(`arateb_goals_${student.id}`, JSON.stringify(updatedData));
-                }}
-                className="px-4 py-3 bg-amber-50 hover:bg-amber-100 text-amber-800 font-extrabold text-xs rounded-xl border border-amber-200 cursor-pointer transition-all flex items-center gap-1.5 shrink-0 shadow-sm font-sans"
-                id="btn-simulate-qei-warn"
-              >
-                <AlertTriangle size={13} className="animate-pulse text-amber-600" />
-                <span>شبیه‌سازی افت متوسط تراز (به ۵,۱۰۰ QEI)</span>
-              </button>
             </div>
           )}
         </div>
@@ -1228,6 +1259,395 @@ export default function DashboardView({ student, onNavigate }: DashboardViewProp
           </button>
         </div>
 
+      </div>
+
+      {/* Psychological & Study Status Monitor Widget */}
+      <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm space-y-6 text-right font-sans" id="study-learnpsych-widget">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-50 pb-3">
+          <div className="flex items-center gap-2">
+            <span className="p-2 bg-rose-50 text-rose-600 rounded-xl">
+              <Smile size={18} />
+            </span>
+            <div className="text-right">
+              <h2 className="text-sm font-black text-slate-800">سامانه روانشناسی یادگیری و پایش بار ذهنی (LearnPsych™ Analytics)</h2>
+              <p className="text-[10px] text-slate-400">تحلیل هوشمند سطح اضطراب و میزان خستگی سیناپسی بر اساس کارکرد تستی با مربیگری چتر دانش</p>
+            </div>
+          </div>
+          <span className="text-[10px] bg-slate-50 text-slate-600 px-2 py-1 rounded border border-slate-100 font-bold">
+            هسته بیومتریک و شناختی
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          
+          {/* Column 1: Interactive Variables Configuration */}
+          <div className="bg-slate-50 p-5 rounded-2xl border border-slate-150 space-y-4">
+            <span className="text-[11px] font-black text-slate-550 block pb-1 border-b border-slate-200">۱. تنظیم پارامترهای رفتار تستی داوطلب:</span>
+            
+            {/* Error Rate Slider */}
+            <div className="space-y-1.5" id="psy-param-error-rate">
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-505 font-bold">نرخ خطاهای تستی (پاسخ‌های اشتباه):</span>
+                <span className="font-sans font-black text-slate-800 bg-white px-2 py-0.5 rounded-lg border text-[11px]">{toPersianNum(psyErrorRate)}٪</span>
+              </div>
+              <input 
+                type="range"
+                min="5"
+                max="85"
+                value={psyErrorRate}
+                onChange={(e) => setPsyErrorRate(parseInt(e.target.value))}
+                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-rose-600"
+                id="range-psy-error"
+              />
+              <div className="flex justify-between text-[9px] text-slate-400">
+                <span>تراز بهینه (کمتر از ۱۵٪)</span>
+                <span>بحرانی (بیشتر از ۶۰٪)</span>
+              </div>
+            </div>
+
+            {/* Time Per Question Slider */}
+            <div className="space-y-1.5" id="psy-param-time-spent">
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-550 font-bold">میانگین زمان پاسخگویی به هر سوال:</span>
+                <span className="font-sans font-black text-slate-805 bg-white px-2 py-0.5 rounded-lg border text-[11px]">{toPersianNum(psyTimePerQuestion)} ثانیه</span>
+              </div>
+              <input 
+                type="range"
+                min="20"
+                max="180"
+                value={psyTimePerQuestion}
+                onChange={(e) => setPsyTimePerQuestion(parseInt(e.target.value))}
+                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-rose-650"
+                id="range-psy-time"
+              />
+              <div className="flex justify-between text-[9px] text-slate-400">
+                <span>شتاب‌زدگی (عجله تستی)</span>
+                <span>وسواس (اتلاف زمان بالا)</span>
+              </div>
+            </div>
+
+            <div className="p-3 bg-white rounded-xl border border-slate-200 text-[10px] text-slate-500 leading-relaxed font-sans">
+              💡 <span className="font-extrabold text-slate-700">راهنما:</span> با تکان دادن اسلایدرها، می‌توانید تاوان‌های روانی و بیوشیمیایی نوسان داده‌های آموزشی خود را در دشبورد آنالیز کنید.
+            </div>
+          </div>
+
+          {/* Column 2: Psychological Gauge Reports */}
+          <div className="space-y-4 bg-slate-50/50 p-5 rounded-2xl border border-slate-100/90 flex flex-col justify-between">
+            <span className="text-[11px] font-black text-slate-550 block pb-1 border-b border-slate-150">۲. مانیتورینگ بلادرنگ حالات روانی-شناختی:</span>
+            
+            {/* Academic Anxiety Card */}
+            <div className="bg-white p-4 rounded-xl border border-slate-150 space-y-2.5" id="psy-anxiety-gauge">
+              <div className="flex justify-between items-center">
+                <span className="text-xs font-black text-slate-705 flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
+                  <span>سطح اضطراب تحصیلی (Anxiety Score)</span>
+                </span>
+                <span className="text-xs font-mono font-black text-slate-900">{toPersianNum(anxietyPercent)}٪</span>
+              </div>
+              
+              {/* Progress Bar with changing gradients based on score */}
+              <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                <div 
+                  className={`h-full rounded-full transition-all duration-350 ${
+                    anxietyPercent < 40 
+                      ? "bg-emerald-500" 
+                      : anxietyPercent < 65 
+                        ? "bg-yellow-500" 
+                        : anxietyPercent < 85 
+                          ? "bg-orange-500" 
+                          : "bg-rose-600"
+                  }`}
+                  style={{ width: `${anxietyPercent}%` }}
+                />
+              </div>
+
+              <div className={`p-2 rounded-lg text-[10px] font-bold text-center border ${anxietyLabel.color}`}>
+                {anxietyLabel.text}
+              </div>
+            </div>
+
+            {/* Mental Fatigue Card */}
+            <div className="bg-white p-4 rounded-xl border border-slate-150 space-y-2.5" id="psy-fatigue-gauge">
+              <div className="flex justify-between items-center">
+                <span className="text-xs font-black text-slate-705 flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                  <span>سطح خستگی ذهنی و فرسودگی سلولی</span>
+                </span>
+                <span className="text-xs font-mono font-black text-slate-900">{toPersianNum(fatiguePercent)}٪</span>
+              </div>
+              
+              <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                <div 
+                  className={`h-full rounded-full transition-all duration-350 ${
+                    fatiguePercent < 45 
+                      ? "bg-emerald-500" 
+                      : fatiguePercent < 70 
+                        ? "bg-amber-500" 
+                        : "bg-rose-600"
+                  }`}
+                  style={{ width: `${fatiguePercent}%` }}
+                />
+              </div>
+
+              <div className={`p-2 rounded-lg text-[10px] font-bold text-center border ${fatigueLabel.color}`}>
+                {fatigueLabel.text}
+              </div>
+            </div>
+          </div>
+
+          {/* Column 3: AI Psychological Diagnostic Action */}
+          <div className="bg-slate-50 p-5 rounded-2xl border border-slate-150 flex flex-col justify-between">
+            <div className="space-y-3">
+              <span className="text-[11px] font-black text-slate-550 block pb-1 border-b border-slate-200 font-sans">۳. عارضه‌یابی کلینیکی هوشمند:</span>
+              <p className="text-[10px] text-slate-500 leading-relaxed font-sans mt-1">
+                هوش مصنوعی کایزن چتر دانش با تلفیق معیارهای روانشناسی تحصیلی، توصیه‌های اختصاصی جهت حفظ پایداری ذهن مخابره می‌کند. برای سنجش عمیق دکمه زیر را بفشارید.
+              </p>
+            </div>
+
+            <div className="space-y-3 pt-2">
+              <button
+                onClick={handleTriggerPsyDiag}
+                disabled={isDiagnosingPsy}
+                className="w-full bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-black text-xs py-2.5 rounded-xl transition duration-150 active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer shadow-sm font-sans"
+                id="btn-trigger-psy-diagnostic"
+              >
+                <Brain size={14} className="text-rose-400" />
+                <span>{isDiagnosingPsy ? "...تحلیل سیگنال تفکر..." : "عارضه‌یابی و دریافت نسخه روانشناختی"}</span>
+              </button>
+
+              {showPsyDiagCard && (
+                <div className="bg-white border rounded-xl p-3 space-y-2 max-h-[140px] overflow-y-auto">
+                  {isDiagnosingPsy ? (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-1 justify-center py-1">
+                        <span className="w-1.5 h-1.5 bg-rose-500 rounded-full animate-ping"></span>
+                        <span className="text-[9px] text-slate-400 font-bold">پردازش کاندیشن‌های شناختی...</span>
+                      </div>
+                      {psyDiagLogs.map((log, index) => (
+                        <div key={index} className="text-[9px] text-slate-500 font-bold flex justify-between">
+                          <span>• {log}</span>
+                          <span className="text-emerald-600 font-bold">✓</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    psyDiagResult && (
+                      <div className="space-y-2 text-right">
+                        <div className="flex items-center gap-1 border-b pb-1">
+                          <HeartPulse size={12} className="text-rose-500" />
+                          <span className="text-[9.5px] font-black text-rose-950">گزارش کلینیکی خستگی و اضطراب:</span>
+                        </div>
+                        <p className="text-[9.5px] font-bold text-slate-600 leading-relaxed font-sans">
+                          {psyDiagResult}
+                        </p>
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+
+              {!showPsyDiagCard && (
+                <div className="p-3 bg-rose-50 rounded-xl border border-rose-100 text-[10px] text-rose-950 font-bold">
+                  💡 مدل رفتاری: انحراف زمان و خطا باعث تحریک عصب سمپاتیک شده و اضطراب را از سطح سازنده به سطوح فرساینده سوق می‌دهد.
+                </div>
+              )}
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      {/* Student fintech widget (s_fintech Module) */}
+      <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm space-y-5 text-right font-sans">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-50 pb-3">
+          <div className="flex items-center gap-2">
+            <span className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
+              <CreditCard size={18} />
+            </span>
+            <div className="text-right">
+              <h2 className="text-sm font-black text-slate-800">سامانه پرداخت اقساط دوره‌ای و صندوق رفاه دانشجویی (s_fintech Gateway)</h2>
+              <p className="text-[10px] text-slate-400">امنیت خرید خرد و تسویه خودکار سررسید شهریه آزمون‌های آزمایشی داوطلب</p>
+            </div>
+          </div>
+          <span className="text-[10px] bg-slate-50 text-slate-650 px-2 py-1 rounded border border-slate-100 font-bold">
+            وضعیت کلی: {installmentThreePaid ? "✓ تسویه کامل حساب" : "⚠️ دارای قسط معوقه نزدیک"}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Quick Stats panel */}
+          <div className="bg-slate-50 p-4 rounded-2xl border border-slate-150 space-y-3.5 flex flex-col justify-between">
+            <div className="space-y-2">
+              <span className="text-[10px] font-black text-slate-400 block pb-1 border-b border-slate-200">وضعیت تراز مالی حساب کاربر:</span>
+              
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-500 font-bold">کل شهریه ثبت نام:</span>
+                <span className="font-sans font-black text-slate-800">۴,۲۰۰,۰۰۰ تومان</span>
+              </div>
+
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-500 font-bold">پرداخت شده تا به امروز:</span>
+                <span className="font-sans font-black text-emerald-700">
+                  {installmentThreePaid ? "۴,۲۰۰,۰۰۰" : "۲,۸۰۰,۰۰۰"} تومان
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-500 font-bold">مبلغ مانده بدهی:</span>
+                <span className="font-sans font-black text-rose-600">
+                  {installmentThreePaid ? "۰" : "۱,۴۰۰,۰۰۰"} تومان
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-white p-3 rounded-xl border border-slate-200 text-[10px] text-slate-500 leading-relaxed">
+              💡 پایش صندوق چتردانش: دوره‌های آمادگی آزمون وکالت چتردانش به صورت اقساط کارآمد با سود ۰٪ به حامی و نامزد تخصیص می‌یابد تا دغدغه‌ای جز تله‌های تستی وجود نداشته باشد.
+            </div>
+          </div>
+
+          {/* Installments track */}
+          <div className="space-y-2.5">
+            <span className="text-[10px] font-black text-slate-400 block">برنامه سررسید ماهانه اقساط داوطلب:</span>
+            
+            <div className="space-y-2 font-sans">
+              <div className="p-3 bg-emerald-50/40 border border-emerald-100 rounded-xl flex justify-between items-center text-xs">
+                <div className="text-right">
+                  <span className="font-black text-emerald-950 block">قسط اول (فروردین)</span>
+                  <span className="text-[9px] text-emerald-600/70 block">سررسید: ۲۹ فروردین ۱۴۰۵</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-emerald-700 font-bold bg-white px-2 py-1 rounded-lg border border-emerald-100">
+                  <Check size={12} strokeWidth={3} />
+                  <span>موفق</span>
+                </div>
+              </div>
+
+              <div className="p-3 bg-emerald-50/40 border border-emerald-100 rounded-xl flex justify-between items-center text-xs font-sans">
+                <div className="text-right">
+                  <span className="font-black text-emerald-950 block">قسط دوم (اردیبهشت)</span>
+                  <span className="text-[9px] text-emerald-600/70 block">سررسید: ۲۹ اردیبهشت ۱۴۰۵</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-emerald-700 font-bold bg-white px-2 py-1 rounded-lg border border-emerald-100">
+                  <Check size={12} strokeWidth={3} />
+                  <span>موفق</span>
+                </div>
+              </div>
+
+              <div className={`p-3 rounded-xl flex justify-between items-center text-xs border ${
+                installmentThreePaid 
+                  ? "bg-emerald-50/40 border-emerald-100" 
+                  : "bg-amber-50/40 border-amber-100 animate-pulse"
+              }`}>
+                <div className="text-right">
+                  <span className="font-black text-slate-900 block">قسط سوم (خرداد)</span>
+                  <span className="text-[9px] text-slate-400 block font-sans">مبلغ: ۱,۴۰۰,۰۰۰ تومان</span>
+                </div>
+
+                {installmentThreePaid ? (
+                  <div className="flex items-center gap-1.5 text-emerald-700 font-bold bg-white px-2 py-1 rounded-lg border border-emerald-100">
+                    <Check size={12} strokeWidth={3} />
+                    <span>موفق</span>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setShowPaymentModal(true)}
+                    className="bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-black px-3 py-1.5 rounded-lg border border-amber-700 transition cursor-pointer"
+                  >
+                    پرداخت قسط 💳
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Payment Live simulation screen in place! */}
+          <div className="bg-slate-50 p-4 rounded-2xl border border-slate-150 flex flex-col justify-between font-sans">
+            {showPaymentModal ? (
+              installmentThreePaid ? (
+                <div className="text-center py-6 space-y-2">
+                  <div className="w-10 h-10 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
+                    <Check size={20} strokeWidth={3} />
+                  </div>
+                  <strong className="text-xs font-black text-emerald-950 block">تایید تراکنش درگاه آزمایشی</strong>
+                  <p className="text-[9px] text-slate-500">مبلغ با موفقیت تهاتر شد. حامی داوطلب پیامک تاییدیه را فوراً دریافت نمود.</p>
+                </div>
+              ) : (
+                <div className="space-y-2 font-sans">
+                  <span className="text-[10px] font-black text-slate-650 block text-right">💳 شبیه‌ساز درگاه پرداخت امن شتاب:</span>
+                  
+                  <div className="space-y-1.5">
+                    <input
+                      type="text"
+                      placeholder="۶۲۷۳-۸۱۱۰-۴۹۲۰-۵۸۲۱"
+                      value={mockCard}
+                      onChange={(e) => setMockCard(e.target.value)}
+                      className="w-full text-center bg-white border rounded-lg px-2 py-1 text-xs font-mono text-slate-805 focus:ring-1 focus:ring-emerald-500"
+                    />
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="CVV2"
+                        value={mockCvv}
+                        onChange={(e) => setMockCvv(e.target.value)}
+                        className="text-center bg-white border rounded-lg px-2 py-1 text-xs font-mono text-slate-805"
+                      />
+                      <button
+                        onClick={() => setMockOtp("3829")}
+                        className="text-[9px] bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-lg cursor-pointer transition py-1"
+                      >
+                        دریافت رمز موقت تستی
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="رمز موقتی (مثلاً: 3829)"
+                      value={mockOtp}
+                      onChange={(e) => setMockOtp(e.target.value)}
+                      className="w-full text-center bg-white border rounded-lg px-2 py-1 text-xs font-mono text-slate-805"
+                    />
+                  </div>
+
+                  <div className="flex gap-1.5 pt-1">
+                    <button
+                      onClick={() => setShowPaymentModal(false)}
+                      className="flex-1 bg-white hover:bg-slate-100 border text-slate-600 text-[10px] font-bold rounded-lg py-1 cursor-pointer"
+                    >
+                      بستن
+                    </button>
+                    <button
+                      onClick={() => {
+                        setPayingInModal(true);
+                        setTimeout(() => {
+                          setInstallmentThreePaid(true);
+                          setBillingLogs(prev => [
+                            { id: `bill-${Date.now()}`, amount: "۱,۴۰۰,۰۰۰ تومان", date: "امروز", action: "قسط سوم شبیه‌ساز (موفق) ✓" },
+                            ...prev
+                          ]);
+                        }, 1000);
+                      }}
+                      disabled={payingInModal || !mockOtp}
+                      className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[10px] font-black rounded-lg py-1 cursor-pointer"
+                    >
+                      {payingInModal ? "تراکنش..." : "تایید پرداخت"}
+                    </button>
+                  </div>
+                </div>
+              )
+            ) : (
+              <div className="space-y-2.5">
+                <span className="text-[10px] font-black text-slate-400 block font-sans">لجر ریزگردش و توکن‌های برخط صندوق:</span>
+                
+                <div className="space-y-1.5 max-h-[120px] overflow-y-auto pr-1">
+                  {billingLogs.map((log) => (
+                    <div key={log.id} className="p-2 bg-white border border-slate-150 rounded-xl text-[9px] flex justify-between items-center text-right font-sans">
+                      <span className="font-mono text-slate-400">{log.date}</span>
+                      <strong className="text-slate-700 font-sans font-bold">{log.action} : {log.amount}</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Advanced AI Resources & Tips Panel */}

@@ -2,7 +2,8 @@ import React, { useState, useRef, useEffect } from "react";
 import { 
   Send, User, Sparkles, AlertCircle, HelpCircle, CheckSquare, 
   BookOpen, HeartPulse, Brain, Plus, Trash2, Calendar, 
-  Clock, Check, Smile, ClipboardList, PlusCircle, Target
+  Clock, Check, Smile, ClipboardList, PlusCircle, Target,
+  Mic, Play, Square, Award, Volume2, RefreshCw, Zap
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { ChatMessage, Student } from "../types";
@@ -24,7 +25,70 @@ interface CounselorViewProps {
 }
 
 export default function CounselorView({ student, onNavigate }: CounselorViewProps) {
-  const [activeTab, setActiveTab] = useState<"chat" | "sessions">("chat");
+  const [activeTab, setActiveTab] = useState<"chat" | "sessions" | "oral">("chat");
+
+  // --- AI ORAL EXAMINER STATE ---
+  const [oralSubject, setOralSubject] = useState<"civil" | "procedure" | "criminal">("civil");
+  const [oralStatus, setOralStatus] = useState<"idle" | "listening" | "analyzing" | "result">("idle");
+  const [oralAnswerType, setOralAnswerType] = useState<"perfect" | "partial" | "wrong">("perfect");
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [recordingInterval, setRecordingInterval] = useState<any>(null);
+
+  const oralQuestions = {
+    civil: {
+      question: "ماده ۸۰۳ قانون مدنی حق رجوع واهب پس از عقد هبه را به عنوان یک حق عینی یا حکم شخصی مطرح می‌سازد. در این فرض، چنانچه واهب مال موهوبه را فروخته باشد، بیع فضولی است یا رجوع ضمنی از هبه تلقی خواهد شد؟ مستدلاً تبیین فرمایید.",
+      perfect: "بیع مال موهوبه توسط واهب، رجوع ضمنی از هبه محسوب می‌شود. در هبه غیراستثماری غیرمعوض، واهب حق رجوع دارد مگر در موارد مانع رجوع (ماده ۸۰۳ ق.م). بیع، کاشف از قصد ضمنی واهب بر بازگشت مال به مالکیت خود است و عقد هبه به صورت خودکار انحلای ذاتی پیدا کرده و بیع کاملاً صحیح و نافذ است.",
+      partial: "بیع واهب صحیح است چون هبه را رجوع کرده است ولی به مواد قانونی مثل بندهای ماده ۸۰۳ ق.م اشاره دقیقی نکرده و آثار تصرف مادی را روشن نساخته است.",
+      wrong: "بیع مال موهوبه توسط واهب بیجا و کاملاً باطل است زیرا هبه عقدی لازم است و واهب حق انتقال نداشته مگر با تایید تنفیذ متهب محترم."
+    },
+    procedure: {
+      question: "چنانچه در اثنای دادرسی نخستین، خواهان دادخواست خود را مسترد نماید؛ ولی این استرداد پس از اتمام اولین جلسه دادرسی اما پیش از ختم دادرسی باشد، تکلیف دادگاه صادرکننده چیست و چه قراری صادر می‌گردد؟",
+      perfect: "بر اساس بند ب ماده ۱۰۷ قانون آیین دادرسی مدنی، دادگاه مکلف به صدور قرار رد دعوا است، نه ابطال دادخواست. چرا که اولین جلسه دادرسی خاتمه یافته است. قرار ابطال دادخواست (بند الف) صرفاً تا اولین جلسه دادرسی صادر می‌گردد و پس از اتمام جلسه، قرار رد صادر می‌شود که تفاوت اساسی دارد.",
+      partial: "دادگاه دادخواست را باطل می‌کند و دعوا از بین می‌رود و خواهان می‌تواند مجدداً اقدام کند ولی قرار صادرشده را به اشتباه قرار ابطال دادخواست دانسته است.",
+      wrong: "دادگاه بلافاصله قرار سقوط دعوا صادر می‌کند و پرونده برای همیشه مختومه می‌شود و خواهان دیگر حق طرح مجدد دعوا را در هیچ مرجعی نخواهد داشت."
+    },
+    criminal: {
+      question: "تفاوت تصاحب و اتلاف در بزه خیانت در امانت را با تکیه بر عنصر مادی بیان کنید. آیا به محض صرف عدم استرداد مال امانی، جرم محقق می‌شود یا خیر؟",
+      perfect: "خیر، صرف عدم استرداد جرم نیست مگر اینکه توأم با سوء نیت (سلب مالکیت بر خلاف امانت) باشد. تصاحب به معنای این است که امین با مال امانی به عنوان مالک رفتار کند (مثل فروش یا مصرف شخصی)؛ در حالی که اتلاف به معنی نابود کردن فیزیکی مال است. هر دو از مصادیق عنصر مادی ماده ۶۷۴ قانون تعزیرات هستند.",
+      partial: "بله، به محض عدم استرداد جرم محقق است چون امین مال را پس نداده است. تصاحب یعنی فروختن و اتلاف یعنی خراب کردن مال که در هر صورت شلاق دارد.",
+      wrong: "خیر، عدم استرداد صرفاً یک تخلف مدنی است و به هیچ عنوان جنبه و پایه کیفری ندارد؛ پس اصلاً جرمی تحت عنوان خیانت در امانت وجود خارجی ندارد."
+    }
+  };
+
+  const handleStartRecording = () => {
+    setOralStatus("listening");
+    setRecordingSeconds(0);
+    const interval = setInterval(() => {
+      setRecordingSeconds(prev => prev + 1);
+    }, 1000);
+    setRecordingInterval(interval);
+  };
+
+  const handleStopRecording = () => {
+    if (recordingInterval) {
+      clearInterval(recordingInterval);
+    }
+    setOralStatus("analyzing");
+    
+    // Simulate AI analyzing
+    setTimeout(() => {
+      setOralStatus("result");
+    }, 2500);
+  };
+
+  const handleResetOral = () => {
+    if (recordingInterval) {
+      clearInterval(recordingInterval);
+    }
+    setOralStatus("idle");
+    setRecordingSeconds(0);
+  };
+
+  const formatSeconds = (sec: number) => {
+    const mins = Math.floor(sec / 60);
+    const secs = sec % 60;
+    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+  };
 
   // --- LIVE CHAT STATE ---
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -281,7 +345,7 @@ export default function CounselorView({ student, onNavigate }: CounselorViewProp
         </div>
 
         {/* Tab Switching */}
-        <div className="flex bg-slate-100 p-1 rounded-2xl border border-slate-200 w-full md:w-auto self-stretch md:self-auto">
+        <div className="flex bg-slate-100 p-1 rounded-2xl border border-slate-200 w-full md:w-auto self-stretch md:self-auto flex-wrap gap-1">
           <button
             onClick={() => setActiveTab("chat")}
             className={`flex-1 md:flex-none px-5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
@@ -304,6 +368,18 @@ export default function CounselorView({ student, onNavigate }: CounselorViewProp
           >
             <ClipboardList size={14} className={activeTab === "sessions" ? "text-emerald-600" : "text-slate-400"} />
             <span>برنامه‌ها و مصوبات جلسات مشاوره</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("oral")}
+            className={`flex-1 md:flex-none px-5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+              activeTab === "oral" 
+                ? "bg-white text-indigo-950 shadow-sm font-black" 
+                : "text-slate-650 hover:text-slate-900"
+            }`}
+          >
+            <Mic size={14} className={activeTab === "oral" ? "text-indigo-600" : "text-slate-400"} />
+            <span>کارگاه شفاهی و شبیه‌ساز اختبار (AI Oral)</span>
           </button>
         </div>
       </div>
@@ -458,7 +534,7 @@ export default function CounselorView({ student, onNavigate }: CounselorViewProp
               </div>
             </div>
           </motion.div>
-        ) : (
+        ) : activeTab === "sessions" ? (
           <motion.div
             key="sessions"
             initial={{ opacity: 0, y: 12 }}
@@ -684,6 +760,321 @@ export default function CounselorView({ student, onNavigate }: CounselorViewProp
                   </div>
                 ))}
               </div>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="oral"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.2 }}
+            className="grid grid-cols-1 lg:grid-cols-4 gap-6 text-right font-sans"
+            id="ai-oral-examiner-workspace"
+          >
+            {/* Subject selector and stats sidebar */}
+            <div className="lg:col-span-1 bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col justify-between space-y-5">
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 pb-2 border-b border-slate-100 justify-start">
+                  <span className="p-1 px-1.5 bg-indigo-50 text-indigo-700 rounded-lg"><Award size={15} /></span>
+                  <h3 className="font-bold text-slate-800 text-sm">موضوع آزمون شفاهی اختبار</h3>
+                </div>
+                
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  یکی از محورهای مصاحبه شفاهی کانون وکلا را انتخاب کنید تا هیئت ممتحنین هوشمند سناریو را آغاز کنند:
+                </p>
+
+                <div className="space-y-2 flex flex-col">
+                  <button
+                    onClick={() => { setOralSubject("civil"); handleResetOral(); }}
+                    className={`w-full text-right p-3.5 border rounded-2xl text-xs font-bold leading-normal transition-all cursor-pointer flex items-center justify-between ${
+                      oralSubject === "civil" 
+                        ? "bg-indigo-50/70 border-indigo-200 text-indigo-900" 
+                        : "bg-slate-50 border-slate-100 text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span>🍂 حقوق مدنی و حقوق تجارت</span>
+                    {oralSubject === "civil" && <span className="w-1.5 h-1.5 bg-indigo-600 rounded-full"></span>}
+                  </button>
+
+                  <button
+                    onClick={() => { setOralSubject("procedure"); handleResetOral(); }}
+                    className={`w-full text-right p-3.5 border rounded-2xl text-xs font-bold leading-normal transition-all cursor-pointer flex items-center justify-between ${
+                      oralSubject === "procedure" 
+                        ? "bg-indigo-50/70 border-indigo-200 text-indigo-900" 
+                        : "bg-slate-50 border-slate-100 text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span>📜 آیین دادرسی مدنی و کیفری</span>
+                    {oralSubject === "procedure" && <span className="w-1.5 h-1.5 bg-indigo-600 rounded-full"></span>}
+                  </button>
+
+                  <button
+                    onClick={() => { setOralSubject("criminal"); handleResetOral(); }}
+                    className={`w-full text-right p-3.5 border rounded-2xl text-xs font-bold leading-normal transition-all cursor-pointer flex items-center justify-between ${
+                      oralSubject === "criminal" 
+                        ? "bg-indigo-50/70 border-indigo-200 text-indigo-900" 
+                        : "bg-slate-50 border-slate-100 text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span>⚖️ حقوق جزا (عمومی و اختصاصی)</span>
+                    {oralSubject === "criminal" && <span className="w-1.5 h-1.5 bg-indigo-600 rounded-full"></span>}
+                  </button>
+                </div>
+              </div>
+
+              {/* Tips for high score */}
+              <div className="p-4 bg-amber-50/50 rounded-2xl border border-amber-100 space-y-2">
+                <div className="flex items-start gap-2.5">
+                  <Zap size={14} className="text-amber-600 flex-shrink-0 mt-0.5" />
+                  <div className="text-[10px] text-amber-950 leading-relaxed font-bold">
+                    پروتکل نمره‌دهی اختبار شفاهی کانون:
+                  </div>
+                </div>
+                <p className="text-[9.5px] text-slate-600 leading-relaxed">
+                  ممتحنین بر اساس استناد دقیق به **شماره مواد قانونی**، سلاست بیان علمی، پرهیز از تپق‌های مکرر و استقرار فرضیه بر دکترین کتب معتبر نمره می‌دهند. نمره قبولی در کارگاه شفاهی حداقل ۱۰ از ۲۰ می‌باشد.
+                </p>
+              </div>
+            </div>
+
+            {/* Simulated Examiners and Exam Board */}
+            <div className="lg:col-span-3 bg-white rounded-3xl border border-slate-100 shadow-sm flex flex-col p-6 space-y-6">
+              
+              <div className="bg-slate-900/95 text-white p-5 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 border border-slate-800">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-600/30 text-indigo-400 border border-indigo-550/20 flex items-center justify-center">
+                    <Mic size={20} className="animate-pulse" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-black text-slate-100">میز ممتحنین کانون وکلا (شبیه‌ساز هوشمند کارگاه شفاهی)</h4>
+                    <p className="text-[10px] text-indigo-300 font-bold mt-0.5">شبیه‌ساز اختبار کانون وکلای دادگستری مرکز</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] bg-indigo-500/10 text-indigo-300 px-2.5 py-1 rounded border border-indigo-500/20 font-bold">
+                    ثبات سیگنال صوتی: عالی ✓
+                  </span>
+                </div>
+              </div>
+
+              {/* Question Screen */}
+              <div className="bg-slate-50 p-5 rounded-2xl border border-slate-150 space-y-3 relative overflow-hidden">
+                <span className="absolute top-2 left-3 text-[9px] font-black uppercase text-indigo-600 bg-indigo-100 px-2.5 py-0.5 rounded-full">شفاهی اختبار</span>
+                <div className="flex gap-2.5 items-start">
+                  <span className="text-indigo-700 bg-indigo-50 p-1.5 rounded-lg font-black font-mono text-xs">سوال</span>
+                  <div className="space-y-1">
+                    <strong className="text-xs text-slate-500 font-bold block">مبحث: {oralSubject === "civil" ? "حقوق مدنی (رجوع در هبه)" : oralSubject === "procedure" ? "آیین دادرسی (استرداد دعوا)" : "حقوق جزا (خیانت در امانت)"}</strong>
+                    <p className="text-xs sm:text-sm font-black text-slate-800 leading-relaxed font-sans">{oralQuestions[oralSubject].question}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Exam active interface */}
+              {oralStatus === "idle" && (
+                <div className="border border-dashed border-slate-200 p-8 rounded-2xl text-center space-y-6">
+                  <div className="w-16 h-16 bg-indigo-50 rounded-full flex items-center justify-center mx-auto text-indigo-650 animate-bounce">
+                    <Mic size={28} />
+                  </div>
+                  <div className="space-y-2">
+                    <h5 className="text-sm font-black text-slate-800">آماده گوش سپردن به تحلیل صوتی شما هستیم</h5>
+                    <p className="text-xs text-slate-450 max-w-md mx-auto leading-relaxed">
+                      پیش از زدن دکمه ضبط، مستندات خود شامل جزئیات واژگانی و مواد قانونی مربوطه را در ذهن مرور کنید. زمان پیشنهادی برای پاسخ صوتی حداکثر ۳ دقیقه می‌باشد.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-3">
+                    <button
+                      onClick={handleStartRecording}
+                      className="cursor-pointer px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black flex items-center gap-2 shadow-md shadow-indigo-600/10 active:scale-95 transition"
+                    >
+                      <Mic size={14} className="animate-pulse" />
+                      <span>شروع ضبط پاسخ صوتی داوطلب</span>
+                    </button>
+                  </div>
+
+                  <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 text-right space-y-3">
+                    <span className="text-[10px] text-slate-500 font-bold block">تست سریع بدون ضبط واقعی (بارگذاری پاسخ‌های الگو):</span>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <button
+                        onClick={() => { setOralAnswerType("perfect"); setOralStatus("analyzing"); setTimeout(() => setOralStatus("result"), 2000); }}
+                        className="py-2.5 px-3 bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-200 text-slate-705 hover:text-emerald-900 rounded-xl text-xs font-bold leading-normal transition text-center cursor-pointer"
+                      >
+                        🥇 بارگذاری پاسخ رتبه ۱ آزمون کانون
+                      </button>
+                      <button
+                        onClick={() => { setOralAnswerType("partial"); setOralStatus("analyzing"); setTimeout(() => setOralStatus("result"), 2000); }}
+                        className="py-2.5 px-3 bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-200 text-slate-705 hover:text-amber-900 rounded-xl text-xs font-bold leading-normal transition text-center cursor-pointer"
+                      >
+                        🥈 بارگذاری پاسخ متوسط (بدون استناد قانونی)
+                      </button>
+                      <button
+                        onClick={() => { setOralAnswerType("wrong"); setOralStatus("analyzing"); setTimeout(() => setOralStatus("result"), 2000); }}
+                        className="py-2.5 px-3 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-705 hover:text-rose-900 rounded-xl text-xs font-bold leading-normal transition text-center cursor-pointer"
+                      >
+                        ❌ بارگذاری پاسخ اشتباه و مردود
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {oralStatus === "listening" && (
+                <div className="bg-rose-50/30 border border-rose-100 p-8 rounded-2xl text-center space-y-6">
+                  <div className="flex justify-center items-center gap-2">
+                    <span className="w-3 h-3 bg-rose-600 rounded-full animate-ping"></span>
+                    <span className="font-mono text-lg font-black text-rose-700">{formatSeconds(recordingSeconds)}</span>
+                  </div>
+
+                  <div className="space-y-2">
+                    <h5 className="text-sm font-black text-rose-900">میکروفون فعال است • ممتحن در حال شنیدن سخنان شماست</h5>
+                    <p className="text-xs text-rose-650 max-w-sm mx-auto leading-relaxed">
+                      با شجاعت و متانت سخن بگویید. لحن استوار حقوقی و به کار بردن واژگان صریح ماده قوانین امتیاز مضاعف دارد.
+                    </p>
+                  </div>
+
+                  {/* Audio wave simulation */}
+                  <div className="flex justify-center items-center gap-1.5 h-10 w-48 mx-auto">
+                    {[...Array(12)].map((_, i) => (
+                      <span 
+                        key={i} 
+                        className="bg-rose-500 rounded-full w-1" 
+                        style={{ 
+                          height: `${Math.max(10, Math.floor(Math.random() * 40))}%`,
+                          animation: 'pulse 1s infinite',
+                          animationDelay: `${i * 0.08}s`
+                        }}
+                      />
+                    ))}
+                  </div>
+
+                  <button
+                    onClick={handleStopRecording}
+                    className="cursor-pointer px-6 py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-black flex items-center gap-2 shadow-md shadow-rose-600/10 mx-auto"
+                  >
+                    <Square size={13} fill="white" />
+                    <span>پایان صحبت و تحلیل با هوش مصنوعی (AI Evaluate)</span>
+                  </button>
+                </div>
+              )}
+
+              {oralStatus === "analyzing" && (
+                <div className="bg-indigo-50/20 border border-indigo-100 p-8 rounded-2xl text-center space-y-4">
+                  <RefreshCw className="mx-auto text-indigo-650 animate-spin" size={32} />
+                  <div className="space-y-1">
+                    <h5 className="text-sm font-black text-slate-800">موتور تحلیل صوتی-حقوقی چتر دانش فعال شد</h5>
+                    <p className="text-xs text-slate-500">هوش مصنوعی در حال پردازش صوت، تطبیق با کتب دکترین و مواجهه با مزارعه عقود است...</p>
+                  </div>
+                  
+                  <div className="max-w-md mx-auto space-y-1.5 pt-2 text-right">
+                    <div className="text-[10px] text-indigo-700 font-bold bg-white p-2 rounded-xl border border-indigo-50 flex justify-between">
+                      <span>• استخراج متن گفتار و تشخیص کلمات کلیدی حقوقی</span>
+                      <span className="text-indigo-500">کامل شد ✓</span>
+                    </div>
+                    <div className="text-[10px] text-indigo-700 font-bold bg-white p-2 rounded-xl border border-indigo-50 flex justify-between">
+                      <span>• تطبیق مفاهیم گفتمانی با مواد صریح قانون آزمون وکالت</span>
+                      <span className="text-indigo-500">کامل شد ✓</span>
+                    </div>
+                    <div className="text-[10px] text-slate-500 font-bold bg-white p-2 rounded-xl border border-slate-100 flex justify-between animate-pulse">
+                      <span>• عارضه‌یابی تپق‌ها، تندگویی و نمره گذاری نهایی ممتحنین...</span>
+                      <span className="text-amber-500 animate-pulse">در حال اجرا...</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {oralStatus === "result" && (
+                <div className="space-y-5 animate-fade-in text-right">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="md:col-span-1 bg-slate-900 text-white p-6 rounded-2xl border border-slate-800 flex flex-col justify-between text-center relative overflow-hidden">
+                      <span className="absolute -top-1 -right-1 opacity-10 text-[90px] font-black pointer-events-none text-white font-mono">
+                        {oralAnswerType === "perfect" ? "۱۹" : oralAnswerType === "partial" ? "۱۳" : "۷"}
+                      </span>
+                      <div className="space-y-1">
+                        <span className="text-[10px] text-amber-500 font-black block">نمره نهایی کارگاه شفاهی</span>
+                        <div className="text-4xl font-black font-mono tracking-tight text-white">
+                          {oralAnswerType === "perfect" ? "۱۹" : oralAnswerType === "partial" ? "۱۳" : "۷"} <span className="text-xs font-bold text-slate-400">از ۲۰</span>
+                        </div>
+                      </div>
+
+                      <div className="pt-4 border-t border-slate-800 space-y-2">
+                        {oralAnswerType === "perfect" && (
+                          <span className="text-[10px] bg-emerald-500/10 text-emerald-400 px-3 py-1 rounded inline-block font-bold">
+                            قبول مقتدرانه اختبار علمی ✓
+                          </span>
+                        )}
+                        {oralAnswerType === "partial" && (
+                          <span className="text-[10px] bg-amber-500/10 text-amber-400 px-3 py-1 rounded inline-block font-bold">
+                            قبول مشروط با تذکر ترمیمی
+                          </span>
+                        )}
+                        {oralAnswerType === "wrong" && (
+                          <span className="text-[10px] bg-rose-500/10 text-rose-400 px-3 py-1 rounded inline-block font-bold">
+                            مردود علمی (نیاز به تکرار کارگاه)
+                          </span>
+                        )}
+                        <p className="text-[9px] text-slate-500 font-bold leading-normal">محاسبه در درگاه کایزن صوتی چتر دانش</p>
+                      </div>
+                    </div>
+
+                    <div className="md:col-span-2 bg-slate-50 p-5 rounded-2xl border border-slate-150 space-y-4">
+                      <div>
+                        <span className="text-[9px] text-slate-400 font-bold block">متن استخراج‌ شده از گفتار داوطلب:</span>
+                        <p className="text-[11.5px] text-slate-700 italic leading-relaxed font-bold bg-white p-3 rounded-xl border border-slate-200 mt-1">
+                          «{oralQuestions[oralSubject][oralAnswerType]}»
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 text-right">
+                        <div className="bg-white p-3 rounded-xl border border-slate-200/60 leading-normal">
+                          <span className="text-[9px] text-slate-400 block font-bold">سلاست و سلاست کلام:</span>
+                          <span className="text-[10.5px] font-bold text-slate-850">
+                            {oralAnswerType === "perfect" ? "بسیار روان، با صلابت و ریتم متناسب" : oralAnswerType === "partial" ? "متناسب با تپق‌های فرعی در بیان ماده" : "نامتوازن، پر اضطراب و تپق فراوان"}
+                          </span>
+                        </div>
+                        <div className="bg-white p-3 rounded-xl border border-slate-200/60 leading-normal">
+                          <span className="text-[9px] text-slate-400 block font-bold">انطباق به قوانین وکالت:</span>
+                          <span className="text-[10.5px] font-bold text-slate-850">
+                            {oralAnswerType === "perfect" ? "۹۶٪ انطباق تفصیلی و کاربردی" : oralAnswerType === "partial" ? "۶۲٪ انطباق عمومی بدون استدلال" : "۱۵٪ تدارک نظریات اشتباه و فاقد اثر"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-indigo-50/30 p-5 rounded-2xl border border-indigo-100 flex flex-col gap-3">
+                    <span className="text-[10.5px] text-indigo-950 font-black flex items-center gap-1.5 justify-start">
+                      <Award size={15} className="text-indigo-600" />
+                      <span>توصیه تشریحی مربیان و عارضه‌یابی صوتی-حقوقی هوش مصنوعی:</span>
+                    </span>
+
+                    {oralAnswerType === "perfect" && (
+                      <p className="text-[11px] text-slate-650 leading-relaxed font-semibold">
+                        داوطلب گرامی، تسلط شما بر استدلال ضمنی رجوع در هبه (در مبحث مدنی)، تفکیک بند ب ماده ۱۰۷ (در دادرسی) یا تفکیک تصاحب از اتلاف (در جزا) کاملاً خیره‌کننده است. استفاده به موقع از واژگان حقوقی از قبیل «انفساخ ذاتی»، «انحلال عقد معاوضی» و «سوءنیت خاص» گویای ارتقای رتبه علمی شما به ترازهای بالای کانون است. همین متانت را در آزمون شفاهی اصلی حفظ کنید.
+                      </p>
+                    )}
+                    {oralAnswerType === "partial" && (
+                      <p className="text-[11px] text-slate-650 leading-relaxed font-semibold">
+                        پاسخ کلی شما رضایت‌بخش است، اما کماکان از ذکر نام مواد صریح قانونی امتناع می‌کنید. برای آزمون شفاهی اختبار صریحاً باید بگویید «ماده ۱۰۷ بند ب قانون آیین دادرسی مدنی». عدم اشاره صریح، داوران را در تسلط کتبی شما مردد می‌دارد. تمرین روخوانی موازی با مانیتورینگ صوتی اکیداً پیشنهاد می‌شود.
+                      </p>
+                    )}
+                    {oralAnswerType === "wrong" && (
+                      <p className="text-[11px] text-slate-650 leading-relaxed font-semibold">
+                        متاسفانه تصورات مدنی یا جزایی مطرح‌شده عمیقاً با قواعد حاکم بر عقود جایز یا جرایم مقید تداخل دارد. هبه عقد جایز است (به جز موارد استثنایی) و واهب در هر حال حق بیع دارد که این خود نوعی رجوع عملی است؛ لذا بطلان بیع در این خصوص اشتباه فاحش علمی تلقی گردید. لطفاً کتابچه‌های مربی کایزن در خصوص عقود و دادرسی را مجدداً مطالعه کرده و آزمون را تکرار کنید.
+                      </p>
+                    )}
+
+                    <div className="flex justify-end gap-3 pt-2">
+                      <button
+                        onClick={handleResetOral}
+                        className="cursor-pointer px-4.5 py-2 hover:bg-slate-100 border border-slate-200 text-slate-700 text-[10.5px] rounded-xl font-bold transition flex items-center gap-1.5 bg-white"
+                      >
+                        <RefreshCw size={11} />
+                        <span>تلاش مجدد در این مبحث</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </motion.div>
         )}
